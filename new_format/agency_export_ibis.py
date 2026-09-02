@@ -26,7 +26,7 @@ from tslite_ibis import STOPS_PARQUET, AGENCIES_PARQUET, _base_table, _num
 ibis.options.interactive = False
 
 # --- config (mirrors the original) ----------------------------------------
-YEARS = [str(y) for y in range(2004, 2024)]          # extended to include 2023
+YEARS = []          # filled in build() from the years actually present in the data
 OUT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "agencies.json")
 KEY_FIELD = "name"          # what to key the JSON on; "name" | "name_cased" | "code"
 ILLINOIS_NAME = "Illinois statewide"
@@ -205,6 +205,9 @@ def _display_name(agency_row):
 def build():
     print("running 2 grouped queries over 44.7M rows ...", flush=True)
     totals, races = _aggregate()
+    # Use whatever years the data contains so newly loaded years (e.g. 2025) are included.
+    global YEARS
+    YEARS = sorted({r["year"] for r in totals.iter_rows(named=True) if str(r["year"]).isdigit()})
     tot, rac = _index(totals, races)
     agencies = pl.read_parquet(AGENCIES_PARQUET)
 
