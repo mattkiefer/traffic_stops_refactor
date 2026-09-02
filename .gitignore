@@ -1,0 +1,46 @@
+# ──────────────────────────────────────────────────────────────────────
+# Data files — hosted externally, NOT committed. See README "Getting the data".
+# ──────────────────────────────────────────────────────────────────────
+new_format/parquet/*.parquet
+new_format/parquet/**/*.parquet
+db_archive/
+*.sqlite3
+*.sqlite3-journal
+*.zip
+
+# Generated outputs
+output/
+preview/
+drive_log.csv
+
+# Legacy GIS / data assets (large binaries, not needed by the new code)
+traffic_stops/webapp/shapes/
+traffic_stops/webapp/output/
+traffic_stops/webapp/maps/*.png
+**/data/*.csv
+**/data/*.txt
+
+# ──────────────────────────────────────────────────────────────────────
+# Python
+# ──────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# Tooling
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.coverage
+
+# OS
+.DS_Store
+Thumbs.db

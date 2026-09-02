@@ -1,0 +1,11 @@
+# Query stack for the traffic-stops Parquet data.
+# Install into a fresh virtual environment:  pip install -r requirements.txt
+#
+# (The legacy Django pipeline's dependencies are in requirements-legacy.txt and
+#  are only needed to run the archived project under traffic_stops/.)
+
+ibis-framework[duckdb]==12.0.0   # deferred query API -> compiles to DuckDB SQL
+duckdb==1.5.4                    # in-process engine that reads Parquet directly
+polars==1.42.1                   # fast dataframe lib (the tslite.py twin)
+pandas>=2.0                      # for .to("pandas")
+pyarrow>=14.0                    # Arrow bridge between DuckDB / Polars / pandas
