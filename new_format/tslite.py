@@ -15,13 +15,21 @@ Everything is Apache-Arrow backed, so you can hand the result back as Polars
     Stops().filter(year=2023).count_by("driver_race")
     Stops().filter(year=2023, search_conducted=True).count()
 """
+import glob
 import os
 import polars as pl
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 PARQUET_DIR = os.path.join(_HERE, "parquet")
 STOPS_PARQUET = os.path.join(PARQUET_DIR, "stops.parquet")
+# Per-year files added post-export live in parquet/stops/<year>.parquet and share the schema.
+STOPS_YEAR_DIR = os.path.join(PARQUET_DIR, "stops")
 AGENCIES_PARQUET = os.path.join(PARQUET_DIR, "agencies.parquet")
+
+
+def _stops_sources():
+    """The historical monolith plus any per-year files, all sharing one schema."""
+    return [STOPS_PARQUET] + sorted(glob.glob(os.path.join(STOPS_YEAR_DIR, "*.parquet")))
 
 # ---------------------------------------------------------------------------
 # Reconciliation layer.  Ported from the legacy Django Stop.get_* methods
@@ -107,7 +115,7 @@ class Stops:
     def __init__(self, lf=None):
         # Only derive when opening the base file; internal chaining passes an
         # already-derived LazyFrame through untouched.
-        self._lf = _derive_summary(pl.scan_parquet(STOPS_PARQUET)) if lf is None else lf
+        self._lf = _derive_summary(pl.scan_parquet(_stops_sources())) if lf is None else lf
 
     # --- narrowing -------------------------------------------------------
     def filter(self, **kw):
