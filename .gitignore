@@ -1,12 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────
 # Data files — hosted externally, NOT committed. See README "Getting the data".
 # ──────────────────────────────────────────────────────────────────────
-new_format/parquet/*.parquet
-new_format/parquet/**/*.parquet
+*.parquet
 db_archive/
 *.sqlite3
 *.sqlite3-journal
 *.zip
+*.xlsx
 
 # Generated outputs
 output/
