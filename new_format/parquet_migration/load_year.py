@@ -3,9 +3,11 @@
 
 import argparse
 import csv
+import datetime
 import glob
 import os
 import sys
+import tempfile
 
 import duckdb
 
@@ -61,9 +63,44 @@ DATE_FORMATS = ["%Y-%m-%d", "%m/%d/%Y"]
 TIME_FORMATS = ["%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p"]
 
 
-def read_header(path):
+def read_header(path,delim=','):
     with open(path, encoding=CSV_ENCODING, newline="") as fh:
-        return next(csv.reader(fh))
+        return next(csv.reader(fh, delimiter=delim))
+
+
+def convert_xlsx_to_txt(xlsx_path, out_dir, delim, encoding=CSV_ENCODING):
+    """Convert the first (active) sheet of an .xlsx file to a delimited text file
+    that read_csv() can consume. Dates/datetimes are written as plain strings so
+    date_expr()/time_expr() can parse them the same way as the raw IDOT files.
+    Returns the path to the written .txt file."""
+    import openpyxl
+
+    wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+    ws = wb.active
+
+    name = os.path.splitext(os.path.basename(xlsx_path))[0] + ".txt"
+    out_path = os.path.join(out_dir, name)
+
+    with open(out_path, "w", encoding=encoding, newline="", errors="replace") as fh:
+        writer = csv.writer(fh, delimiter=delim)
+        for row in ws.iter_rows(values_only=True):
+            cleaned = []
+            for cell in row:
+                if cell is None:
+                    cleaned.append("")
+                elif isinstance(cell, datetime.datetime):
+                    if cell.time() == datetime.time(0, 0):
+                        cleaned.append(cell.strftime("%Y-%m-%d"))
+                    else:
+                        cleaned.append(cell.strftime("%Y-%m-%d %H:%M:%S"))
+                elif isinstance(cell, datetime.date):
+                    cleaned.append(cell.strftime("%Y-%m-%d"))
+                else:
+                    cleaned.append(str(cell))
+            writer.writerow(cleaned)
+
+    wb.close()
+    return out_path
 
 
 def clean(col):
@@ -94,17 +131,17 @@ def revision_code_for(filename):
     return None
 
 
-def classify(path, source_fields):
+def classify(path, source_fields, delim=','):
     """Tag a file as CPD, statewide-main, or statewide-revision and return its agency code and column map."""
     name = os.path.basename(path)
-    header = read_header(path)
+    header = read_header(path, delim=delim)
     if "DATESTOP" in header:
-        return {"path": path, "kind": "cpd", "code": CPD_AGENCY_CODE, "colmap": CPD_COLMAP}
+        return {"path": path, "kind": "cpd", "code": CPD_AGENCY_CODE, "colmap": CPD_COLMAP, "delim":delim}
     if "AgencyCode" in header:
         missing = [f for f in source_fields if f not in header]
         if missing:
             sys.exit(f"{name}: missing expected columns {missing}")
-        return {"path": path, "kind": "main", "code": None, "colmap": {}}
+        return {"path": path, "kind": "main", "code": None, "colmap": {}, "delim":delim}
     code = revision_code_for(name)
     if not code:
         sys.exit(f"{name}: no AgencyCode column and no REVISIONS entry matches the filename")
@@ -130,7 +167,7 @@ def build_staging_select(entry, source_fields, excluded_codes):
             parts.append(f"{clean(src)} AS \"{f}\"")
 
     select = "  SELECT\n    " + ",\n    ".join(parts)
-    frm = (f"\n  FROM read_csv('{sql_str(entry['path'])}', delim=',', header=true, "
+    frm = (f"\n  FROM read_csv('{sql_str(entry['path'])}', delim='{entry.get('delim', ',')}', header=true, "
            f"all_varchar=true, encoding='{CSV_ENCODING}')")
     where = ""
     if entry["kind"] == "main" and excluded_codes:
@@ -159,16 +196,34 @@ def main():
                     help="Output parquet path (default: parquet/stops/<year>.parquet)")
     ap.add_argument("--glob", default="*.txt", help="Filename glob within each --src-dir")
     ap.add_argument("--dry-run", action="store_true", help="Validate and print counts without writing")
+    ap.add_argument("--delim", default=",", help="Field delimiter in source files, e.g. '~'")
     args = ap.parse_args()
 
     out_path = args.out or os.path.join(DEFAULT_OUT_DIR, f"{args.year}.parquet")
 
+
     files = []
     for d in args.src_dir:
         files += glob.glob(os.path.join(d, args.glob))
+
+    xlsx_files = []
+    for d in args.src_dir:
+        xlsx_files += glob.glob(os.path.join(d, "*.xlsx"))
+
+    if xlsx_files:
+        tmp_dir = tempfile.mkdtemp(prefix="xlsx_convert_")
+        print(f"Found {len(xlsx_files)} .xlsx file(s) to convert:")
+        for xlsx_path in sorted(xlsx_files):
+            converted = convert_xlsx_to_txt(xlsx_path, tmp_dir, delim=args.delim)
+            print(f"  {os.path.basename(xlsx_path)} -> {converted}")
+            files.append(converted)
+
     files = sorted(files)
+
     if not files:
-        sys.exit(f"No files matched {args.glob!r} in {args.src_dir}")
+        sys.exit(f"No files matched {args.glob!r} (or .xlsx) in {args.src_dir}")
+
+
 
     con = duckdb.connect()
 
@@ -182,7 +237,7 @@ def main():
     source_fields = target_cols[lo:hi]
     staged_cols = ["AgencyCode"] + source_fields
 
-    entries = [classify(p, source_fields) for p in files]
+    entries = [classify(p, source_fields, delim=args.delim) for p in files]
     excluded_codes = {e["code"] for e in entries if e["kind"] == "revision"}
 
     print(f"Year {args.year}: {len(files)} file(s)")
