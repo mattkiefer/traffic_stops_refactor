@@ -1,7 +1,6 @@
 # Illinois Traffic Stops — Parquet / DuckDB / Ibis
 
-Query layer for the Illinois traffic-stop dataset (≈44.7 million stops, 2004–2023,
-plus 2025 loaded from the raw IDOT files by `parquet_migration/`).
+Query layer for the Illinois traffic-stop dataset (≈48 million stops 2004-2025 loaded from the raw IDOT files by `parquet_migration/`).
 
 This is the `new_format/` subtree: the entire Parquet/DuckDB/Ibis system lives here,
 separate from the archived legacy Django project at the repository root
