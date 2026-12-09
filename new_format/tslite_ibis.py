@@ -18,6 +18,7 @@ import operator
 import glob
 import os
 
+import duckdb
 import ibis
 import polars as pl
 
@@ -33,9 +34,28 @@ AGENCIES_PARQUET = os.path.join(PARQUET_DIR, "agencies.parquet")
 
 
 def _stops_sources():
-    """The historical monolith plus any per-year files, all sharing one schema."""
+    """Return yearly files whose year is not already represented in the monolith."""
+    con = duckdb.connect()
+    existing = {
+        str(row[0])
+        for row in con.execute(
+            f'Select cast("year" as varchar) FROM read_parquet(\'{STOPS_PARQUET}\')'
+            ' GROUP BY 1'
+        ).fetchall()
+    }
+
     sources = [STOPS_PARQUET]
-    sources += sorted(glob.glob(os.path.join(STOPS_YEAR_DIR, "*.parquet")))
+    for path in sorted(glob.glob(os.path.join(STOPS_YEAR_DIR, "*.parquet"))):
+        source_years = {
+            str(row[0])
+            for row in con.execute(
+                f'Select cast("year" as varchar) FROM read_parquet(\'{path}\')'
+                ' GROUP BY 1'
+            ).fetchall()
+        }
+        if not source_years or source_years.isdisjoint(existing):
+            sources.append(path)
+    con.close()
     return sources
 
 
